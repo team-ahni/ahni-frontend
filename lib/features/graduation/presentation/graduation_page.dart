@@ -161,7 +161,7 @@ class _OverviewCard extends StatelessWidget {
           const SizedBox(height: 8),
           WhitespaceWrappedText(
             !item.evaluationComplete
-                ? '교양 선택과 대체 이수 등 일부 조건은 별도 확인이 필요해요. 표시된 학점만으로 졸업 충족을 확정하지 않아요.'
+                ? '영어 선택과 대체 이수 등 일부 조건은 별도 확인이 필요해요. 표시된 학점만으로 졸업 충족을 확정하지 않아요.'
                 : item.requirementsMet
                 ? '등록된 학점·필수과목 기준을 모두 충족했어요.'
                 : '남은 학점과 필수과목을 확인해 주세요.',
@@ -172,6 +172,8 @@ class _OverviewCard extends StatelessWidget {
           if (item.foundation.required > 0)
             _CreditRow(label: '전공기초 학점 (별도)', credit: item.foundation),
           _CreditRow(label: '교양 학점', credit: item.general),
+          if (item.coreGeneral case final core?)
+            _CoreGeneralSection(progress: core),
           _RequiredCourses(
             key: ValueKey(item.entityId),
             courses: item.requiredCourses,
@@ -329,6 +331,48 @@ class _CreditRow extends StatelessWidget {
           credit.met ? '충족' : '${_format(credit.remaining)}학점 남았어요',
           style: Theme.of(context).textTheme.bodySmall,
         ),
+      ],
+    ),
+  );
+}
+
+class _CoreGeneralSection extends StatelessWidget {
+  const _CoreGeneralSection({required this.progress});
+  final CoreGeneralProgress progress;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        WhitespaceWrappedText(
+          '핵심교양 · ${progress.met ? '충족' : '이수 필요'}',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        const WhitespaceWrappedText(
+          '아래 두 방법 중 하나를 충족하면 돼요. 방법 간 실적은 합산하지 않아요.',
+        ),
+        const SizedBox(height: 12),
+        WhitespaceWrappedText(
+          '방법 A · 지정 과목 ${progress.designated.completedCourseCount}/4개 · ${progress.designated.met ? '충족' : '이수 필요'}',
+        ),
+        const WhitespaceWrappedText(
+          '그래픽 디자인 이야기, 동북아와 한일관계, 지속가능성을 위한 화학 이야기, 희곡의 이해, 생활과 과학, 영화로 보는 문학세계 중 4개',
+        ),
+        _CreditRow(label: '방법 A 인정 학점', credit: progress.designated.credits),
+        const SizedBox(height: 12),
+        WhitespaceWrappedText(
+          '방법 B · 서로 다른 영역 ${progress.areas.completedAreas.length}/4개 · ${progress.areas.met ? '충족' : '이수 필요'}',
+        ),
+        WhitespaceWrappedText(
+          '${progress.areas.allowedAreas.map((area) => 'GED$area').join('·')} 중 서로 다른 4영역에서 각 1과목',
+        ),
+        WhitespaceWrappedText(
+          '이수 영역: ${progress.areas.completedAreas.isEmpty ? '없음' : progress.areas.completedAreas.map((area) => 'GED$area').join('·')}',
+        ),
+        _CreditRow(label: '방법 B 인정 학점', credit: progress.areas.credits),
       ],
     ),
   );

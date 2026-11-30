@@ -7,9 +7,55 @@ import 'package:ahni_mobile/core/presentation/whitespace_wrapped_text.dart';
 
 import '../support/graduation_fakes.dart';
 import '../support/onboarding_fakes.dart';
-import '../unit/graduation/graduation_test.dart' show policy, progress;
+import '../unit/graduation/graduation_test.dart'
+    show policy, progress, coreProgress;
 
 void main() {
+  for (final met in [false, true]) {
+    testWidgets('shows core route status $met with restricted GED areas', (
+      tester,
+    ) async {
+      final result = progress()..['coreGeneral'] = coreProgress(met: met);
+      result['evaluationComplete'] = false;
+      final controller = GraduationController(
+        auth: FakeAuthGateway(currentSession: testSession),
+        api: FakeGraduationApi()
+          ..results = [GraduationOverview.fromJson(policy(), result)],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GraduationPage(
+            controller: controller,
+            onAuthenticationRequired: () {},
+            bottomNavigationBar: const SizedBox.shrink(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final heading = find.byWidgetPredicate(
+        (w) =>
+            w is WhitespaceWrappedText &&
+            w.data == '핵심교양 · ${met ? '충족' : '이수 필요'}',
+      );
+      await tester.scrollUntilVisible(heading, 120);
+      expect(heading, findsOneWidget);
+      final areas = find.byWidgetPredicate(
+        (w) =>
+            w is WhitespaceWrappedText &&
+            w.data.contains('GED2·GED3·GED5·GED6'),
+      );
+      await tester.scrollUntilVisible(areas, 100);
+      expect(areas, findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is WhitespaceWrappedText && w.data.contains('모두 충족했어요'),
+        ),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('shows separate foundation and a pending evaluation notice', (
     tester,
   ) async {
@@ -130,7 +176,12 @@ void main() {
     final controller = GraduationController(
       auth: FakeAuthGateway(currentSession: testSession),
       api: FakeGraduationApi()
-        ..results = [GraduationOverview.fromJson(policy(), progress())],
+        ..results = [
+          GraduationOverview.fromJson(
+            policy(),
+            progress()..['coreGeneral'] = coreProgress(),
+          ),
+        ],
     );
     await tester.pumpWidget(
       MaterialApp(
