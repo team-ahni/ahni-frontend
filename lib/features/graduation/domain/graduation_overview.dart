@@ -43,6 +43,7 @@ class GraduationOverview {
       met: true,
     ),
     this.evaluationComplete = true,
+    this.coreGeneral,
   });
   factory GraduationOverview.fromJson(
     Map<String, Object?> requirement,
@@ -90,7 +91,13 @@ class GraduationOverview {
           return RequiredCourseCompletion.fromJson(matched);
         })
         .toList(growable: false);
+    final coreGeneral = progress['coreGeneral'] == null
+        ? null
+        : CoreGeneralProgress.fromJson(
+            progress['coreGeneral']! as Map<String, Object?>,
+          );
     return GraduationOverview(
+      coreGeneral: coreGeneral,
       entityId: requirement['entityId']! as String,
       departmentName: owner['name']! as String,
       majorType: type,
@@ -100,6 +107,7 @@ class GraduationOverview {
       requiredCourses: List.unmodifiable(courses),
       requirementsMet:
           (progress['requirementsMet']! as bool) &&
+          (coreGeneral == null || coreGeneral.met) &&
           requirement['evaluationComplete'] != false &&
           progress['evaluationComplete'] != false,
       evaluationComplete:
@@ -137,6 +145,7 @@ class GraduationOverview {
   final bool requirementsMet;
   final CreditProgress foundation;
   final bool evaluationComplete;
+  final CoreGeneralProgress? coreGeneral;
   bool get creditsMet =>
       total.met && department.met && foundation.met && general.met;
   String get majorLabel => switch (majorType) {
@@ -182,4 +191,93 @@ class RequiredCourseCompletion {
     'MAJOR_REQUIRED' => '전공 필수',
     _ => '교양 필수',
   };
+}
+
+class CoreGeneralProgress {
+  const CoreGeneralProgress({
+    required this.met,
+    required this.designated,
+    required this.areas,
+  });
+  factory CoreGeneralProgress.fromJson(Map<String, Object?> json) {
+    final designated = CoreDesignatedProgress.fromJson(
+      json['designated']! as Map<String, Object?>,
+    );
+    final areas = CoreAreaProgress.fromJson(
+      json['areas']! as Map<String, Object?>,
+    );
+    final met = json['met']! as bool;
+    if (met != (designated.met || areas.met)) {
+      throw const FormatException('Inconsistent core completion');
+    }
+    return CoreGeneralProgress(met: met, designated: designated, areas: areas);
+  }
+  final bool met;
+  final CoreDesignatedProgress designated;
+  final CoreAreaProgress areas;
+}
+
+class CoreDesignatedProgress {
+  const CoreDesignatedProgress({
+    required this.completedCourseCount,
+    required this.credits,
+    required this.met,
+  });
+  factory CoreDesignatedProgress.fromJson(Map<String, Object?> json) {
+    final count = json['completedCourseCount']! as int;
+    final credit = CreditProgress.fromJson(
+      json['credits']! as Map<String, Object?>,
+    );
+    final met = json['met']! as bool;
+    if (json['requiredCourseCount'] != 4 ||
+        count < 0 ||
+        count > 6 ||
+        met != (count >= 4 && credit.met)) {
+      throw const FormatException('Invalid designated core progress');
+    }
+    return CoreDesignatedProgress(
+      completedCourseCount: count,
+      credits: credit,
+      met: met,
+    );
+  }
+  final int completedCourseCount;
+  final CreditProgress credits;
+  final bool met;
+}
+
+class CoreAreaProgress {
+  const CoreAreaProgress({
+    required this.allowedAreas,
+    required this.completedAreas,
+    required this.credits,
+    required this.met,
+  });
+  factory CoreAreaProgress.fromJson(Map<String, Object?> json) {
+    final allowed = (json['allowedAreas']! as List<Object?>).cast<int>();
+    final completed = (json['completedAreas']! as List<Object?>).cast<int>();
+    final credit = CreditProgress.fromJson(
+      json['credits']! as Map<String, Object?>,
+    );
+    final met = json['met']! as bool;
+    if (allowed.length < 4 ||
+        allowed.any((area) => area < 1 || area > 6) ||
+        allowed.toSet().length != allowed.length ||
+        completed.toSet().length != completed.length ||
+        completed.any((area) => !allowed.contains(area)) ||
+        json['requiredAreaCount'] != 4 ||
+        met != (completed.length >= 4 && credit.met)) {
+      throw const FormatException('Invalid GED core progress');
+    }
+    return CoreAreaProgress(
+      allowedAreas: List.unmodifiable(allowed),
+      completedAreas: List.unmodifiable(completed),
+      credits: credit,
+      met: met,
+    );
+  }
+  final List<int> allowedAreas;
+  final List<int> completedAreas;
+  final CreditProgress credits;
+  final bool met;
 }

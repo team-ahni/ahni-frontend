@@ -46,7 +46,69 @@ Map<String, Object?> progress() => {
   },
 };
 
+Map<String, Object?> coreProgress({
+  bool met = false,
+  bool restricted = true,
+}) => {
+  'met': met,
+  'designated': {
+    'requiredCourseCount': 4,
+    'completedCourseCount': met ? 4 : 2,
+    'credits': {
+      'required': 12,
+      'completed': met ? 12 : 6,
+      'remaining': met ? 0 : 6,
+      'met': met,
+    },
+    'met': met,
+  },
+  'areas': {
+    'allowedAreas': restricted ? [2, 3, 5, 6] : [1, 2, 3, 4, 5, 6],
+    'completedAreas': [3, 5],
+    'requiredAreaCount': 4,
+    'credits': {'required': 12, 'completed': 6, 'remaining': 6, 'met': false},
+    'met': false,
+  },
+};
+
 void main() {
+  test('parses core routes and preserves overall incomplete status', () {
+    final result = progress()..['coreGeneral'] = coreProgress(met: true);
+    result['evaluationComplete'] = false;
+    final overview = GraduationOverview.fromJson(policy(), result);
+    expect(overview.coreGeneral!.met, isTrue);
+    expect(overview.coreGeneral!.areas.allowedAreas, [2, 3, 5, 6]);
+    expect(overview.coreGeneral!.designated.completedCourseCount, 4);
+    expect(overview.requirementsMet, isFalse);
+    expect(
+      GraduationOverview.fromJson(policy(), progress()).coreGeneral,
+      isNull,
+    );
+  });
+  test('invalid core responses are rejected at the boundary', () {
+    for (final mutation in <void Function(Map<String, Object?>)>[
+      (core) => core['met'] = true,
+      (core) =>
+          (core['areas']! as Map<String, Object?>)['completedAreas'] = [1, 2],
+      (core) => (core['areas']! as Map<String, Object?>)['allowedAreas'] = [
+        2,
+        2,
+        3,
+        5,
+      ],
+    ]) {
+      final core = coreProgress();
+      mutation(core);
+      expect(
+        () => GraduationOverview.fromJson(
+          policy(),
+          progress()..['coreGeneral'] = core,
+        ),
+        throwsFormatException,
+      );
+    }
+  });
+
   test(
     'foundation is separate and incomplete rules cannot report completion',
     () {
