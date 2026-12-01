@@ -44,6 +44,7 @@ class GraduationOverview {
     ),
     this.evaluationComplete = true,
     this.coreGeneral,
+    this.policyEvaluation,
   });
   factory GraduationOverview.fromJson(
     Map<String, Object?> requirement,
@@ -96,7 +97,19 @@ class GraduationOverview {
         : CoreGeneralProgress.fromJson(
             progress['coreGeneral']! as Map<String, Object?>,
           );
+    final evaluation = progress['policyEvaluation'] == null
+        ? null
+        : GraduationPolicyEvaluation.fromJson(
+            progress['policyEvaluation']! as Map<String, Object?>,
+          );
+    final evaluationComplete = evaluation == null
+        ? requirement['evaluationComplete'] != false &&
+              progress['evaluationComplete'] != false
+        : progress['evaluationComplete'] == true &&
+              evaluation.met &&
+              evaluation.reviewReasons.isEmpty;
     return GraduationOverview(
+      policyEvaluation: evaluation,
       coreGeneral: coreGeneral,
       entityId: requirement['entityId']! as String,
       departmentName: owner['name']! as String,
@@ -108,11 +121,9 @@ class GraduationOverview {
       requirementsMet:
           (progress['requirementsMet']! as bool) &&
           (coreGeneral == null || coreGeneral.met) &&
-          requirement['evaluationComplete'] != false &&
-          progress['evaluationComplete'] != false,
-      evaluationComplete:
-          requirement['evaluationComplete'] != false &&
-          progress['evaluationComplete'] != false,
+          evaluationComplete &&
+          (evaluation == null || evaluation.met),
+      evaluationComplete: evaluationComplete,
       foundation: credits['foundation'] == null
           ? const CreditProgress(
               required: 0,
@@ -146,6 +157,7 @@ class GraduationOverview {
   final CreditProgress foundation;
   final bool evaluationComplete;
   final CoreGeneralProgress? coreGeneral;
+  final GraduationPolicyEvaluation? policyEvaluation;
   bool get creditsMet =>
       total.met && department.met && foundation.met && general.met;
   String get majorLabel => switch (majorType) {
@@ -162,6 +174,8 @@ class RequiredCourseCompletion {
     required this.courseName,
     required this.courseCode,
     required this.completed,
+    this.waived = false,
+    this.matchedCourseCode,
   });
   factory RequiredCourseCompletion.fromJson(Map<String, Object?> json) {
     final category = json['category']! as String;
@@ -179,6 +193,8 @@ class RequiredCourseCompletion {
       courseName: course['name']! as String,
       courseCode: course['code']! as String,
       completed: json['completed']! as bool,
+      waived: json['waived'] == true,
+      matchedCourseCode: json['matchedCourseCode'] as String?,
     );
   }
   final String entityId;
@@ -186,6 +202,8 @@ class RequiredCourseCompletion {
   final String courseName;
   final String courseCode;
   final bool completed;
+  final bool waived;
+  final String? matchedCourseCode;
   String get categoryLabel => switch (category) {
     'MAJOR_FOUNDATION' => '전공 기초',
     'MAJOR_REQUIRED' => '전공 필수',
@@ -280,4 +298,97 @@ class CoreAreaProgress {
   final List<int> completedAreas;
   final CreditProgress credits;
   final bool met;
+}
+
+class GraduationPolicyEvaluation {
+  const GraduationPolicyEvaluation({
+    required this.met,
+    required this.generalCategories,
+    required this.requirements,
+    required this.reviewReasons,
+  });
+  factory GraduationPolicyEvaluation.fromJson(Map<String, Object?> json) {
+    if (json['version'] != 'primary-2026-12-01') {
+      throw const FormatException('Unsupported graduation rule version');
+    }
+    final categories = <String, CreditProgress>{};
+    for (final value in json['generalCategories']! as List<Object?>) {
+      final row = value! as Map<String, Object?>;
+      final key = row['category']! as String;
+      if (!{'FOCUS', 'BASIC', 'TRACK', 'CORE'}.contains(key) ||
+          categories.containsKey(key)) {
+        throw const FormatException('Invalid general category');
+      }
+      categories[key] = CreditProgress.fromJson(row);
+    }
+    final requirements = (json['requirements']! as List<Object?>)
+        .map(
+          (row) =>
+              PolicyCourseRequirement.fromJson(row! as Map<String, Object?>),
+        )
+        .toList();
+    final met = json['met']! as bool;
+    final reasons = (json['reviewReasons']! as List<Object?>).cast<String>();
+    if (categories.length != 4 ||
+        requirements.isEmpty ||
+        requirements.map((r) => r.code).toSet().length != requirements.length ||
+        met !=
+            (categories.values.every((c) => c.met) &&
+                requirements.every((r) => r.completed)) ||
+        (met && reasons.isNotEmpty)) {
+      throw const FormatException('Inconsistent policy evaluation');
+    }
+    return GraduationPolicyEvaluation(
+      met: met,
+      generalCategories: Map.unmodifiable(categories),
+      requirements: List.unmodifiable(requirements),
+      reviewReasons: List.unmodifiable(reasons),
+    );
+  }
+  final bool met;
+  final Map<String, CreditProgress> generalCategories;
+  final List<PolicyCourseRequirement> requirements;
+  final List<String> reviewReasons;
+}
+
+class PolicyCourseRequirement {
+  const PolicyCourseRequirement({
+    required this.code,
+    required this.name,
+    required this.group,
+    required this.acceptedCodes,
+    required this.matchedCode,
+    required this.completed,
+    required this.waived,
+  });
+  factory PolicyCourseRequirement.fromJson(Map<String, Object?> json) {
+    final codes = (json['acceptedCodes']! as List<Object?>).cast<String>();
+    final matched = json['matchedCode'] as String?;
+    final group = json['group']! as String;
+    final waived = json['waived']! as bool;
+    final completed = json['completed']! as bool;
+    if (codes.isEmpty ||
+        codes.toSet().length != codes.length ||
+        (matched != null && !codes.contains(matched)) ||
+        !{'MAJOR', 'FOUNDATION', 'FOCUS', 'BASIC', 'TRACK'}.contains(group) ||
+        (waived && !completed)) {
+      throw const FormatException('Invalid policy requirement');
+    }
+    return PolicyCourseRequirement(
+      code: json['code']! as String,
+      name: json['name']! as String,
+      group: group,
+      acceptedCodes: List.unmodifiable(codes),
+      matchedCode: matched,
+      completed: completed,
+      waived: waived,
+    );
+  }
+  final String code;
+  final String name;
+  final String group;
+  final List<String> acceptedCodes;
+  final String? matchedCode;
+  final bool completed;
+  final bool waived;
 }

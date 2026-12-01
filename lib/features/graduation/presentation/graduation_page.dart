@@ -161,7 +161,9 @@ class _OverviewCard extends StatelessWidget {
           const SizedBox(height: 8),
           WhitespaceWrappedText(
             !item.evaluationComplete
-                ? '영어 선택과 대체 이수 등 일부 조건은 별도 확인이 필요해요. 표시된 학점만으로 졸업 충족을 확정하지 않아요.'
+                ? item.policyEvaluation == null
+                      ? '영어 선택과 대체 이수 등 일부 조건은 별도 확인이 필요해요. 표시된 학점만으로 졸업 충족을 확정하지 않아요.'
+                      : '남은 이수 조건을 확인해 주세요. 개인 학적 이력에 따른 면제는 별도 확인이 필요해요.'
                 : item.requirementsMet
                 ? '등록된 학점·필수과목 기준을 모두 충족했어요.'
                 : '남은 학점과 필수과목을 확인해 주세요.',
@@ -174,6 +176,8 @@ class _OverviewCard extends StatelessWidget {
           _CreditRow(label: '교양 학점', credit: item.general),
           if (item.coreGeneral case final core?)
             _CoreGeneralSection(progress: core),
+          if (item.policyEvaluation case final evaluation?)
+            _PolicyEvaluationSection(evaluation: evaluation),
           _RequiredCourses(
             key: ValueKey(item.entityId),
             courses: item.requiredCourses,
@@ -280,7 +284,16 @@ class _RequiredCoursesState extends State<_RequiredCourses> {
                     children: [
                       Text(course.courseCode),
                       Text(course.categoryLabel),
-                      Text(course.completed ? '이수 완료' : '이수 필요'),
+                      Text(
+                        course.waived
+                            ? '필수 제외'
+                            : course.completed
+                            ? '이수 완료'
+                            : '이수 필요',
+                      ),
+                      if (course.matchedCourseCode != null &&
+                          course.matchedCourseCode != course.courseCode)
+                        Text('대체 인정: ${course.matchedCourseCode}'),
                     ],
                   ),
                 ],
@@ -328,7 +341,11 @@ class _CreditRow extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          credit.met ? '충족' : '${_format(credit.remaining)}학점 남았어요',
+          credit.met
+              ? '충족'
+              : credit.remaining == 0
+              ? '필수 과목 확인 필요'
+              : '${_format(credit.remaining)}학점 남았어요',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
@@ -375,5 +392,86 @@ class _CoreGeneralSection extends StatelessWidget {
         _CreditRow(label: '방법 B 인정 학점', credit: progress.areas.credits),
       ],
     ),
+  );
+}
+
+class _PolicyEvaluationSection extends StatelessWidget {
+  const _PolicyEvaluationSection({required this.evaluation});
+  final GraduationPolicyEvaluation evaluation;
+  static const _labels = {
+    'FOCUS': '중점교양',
+    'BASIC': '기초교양',
+    'TRACK': '계열교양',
+    'CORE': '핵심교양',
+  };
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Divider(height: 32),
+      WhitespaceWrappedText(
+        '영어·교양·대체 이수',
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      const WhitespaceWrappedText(
+        '분류별 학점과 필수 과목을 모두 충족해야 해요. 대체 과목은 같은 요건에서 한 번만 인정해요.',
+      ),
+      const SizedBox(height: 12),
+      for (final entry in evaluation.generalCategories.entries)
+        if (entry.value.required > 0)
+          _CreditRow(label: _labels[entry.key]!, credit: entry.value),
+      for (final english in evaluation.requirements.where(
+        (r) => r.code == 'ENGLISH',
+      )) ...[
+        WhitespaceWrappedText('영어 · ${english.completed ? '충족' : '이수 필요'}'),
+        WhitespaceWrappedText(
+          '인정 과목 중 택1: ${english.acceptedCodes.join(' · ')}',
+        ),
+        if (english.matchedCode case final code?)
+          WhitespaceWrappedText('인정된 성적: $code'),
+      ],
+      for (final reason in evaluation.reviewReasons) ...[
+        const SizedBox(height: 8),
+        WhitespaceWrappedText(
+          reason,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+      Material(
+        type: MaterialType.transparency,
+        child: ExpansionTile(
+          title: const Text('과목별 인정·필수 제외 내역'),
+          tilePadding: EdgeInsets.zero,
+          children: [
+            for (final row in evaluation.requirements)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    WhitespaceWrappedText(
+                      '${row.name} · ${row.waived
+                          ? '문서상 필수 제외'
+                          : row.completed
+                          ? '충족'
+                          : '이수 필요'}',
+                    ),
+                    if (!row.waived)
+                      WhitespaceWrappedText(
+                        '인정 코드: ${row.acceptedCodes.join(' · ')}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    if (!row.waived && row.matchedCode != null)
+                      WhitespaceWrappedText(
+                        '이수 성적: ${row.matchedCode}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    ],
   );
 }

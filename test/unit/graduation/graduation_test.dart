@@ -71,7 +71,84 @@ Map<String, Object?> coreProgress({
   },
 };
 
+Map<String, Object?> policyEvaluation({bool met = false}) => {
+  'version': 'primary-2026-12-01',
+  'met': met,
+  'generalCategories': [
+    for (final entry in {
+      'FOCUS': 2,
+      'BASIC': 11,
+      'TRACK': 15,
+      'CORE': 12,
+    }.entries)
+      {
+        'category': entry.key,
+        'required': entry.value,
+        'completed': met ? entry.value : 0,
+        'remaining': met ? 0 : entry.value,
+        'met': met,
+      },
+  ],
+  'requirements': [
+    {
+      'code': 'ENGLISH',
+      'name': '의사소통 영어',
+      'group': 'BASIC',
+      'acceptedCodes': ['GEB1107', 'GEB1108', 'GEB1109'],
+      'matchedCode': met ? 'GEB1108' : null,
+      'completedCredit': met ? 3 : 0,
+      'completed': met,
+      'waived': false,
+    },
+    {
+      'code': 'ITC1201',
+      'name': '컴퓨터공학기초',
+      'group': 'MAJOR',
+      'acceptedCodes': ['ITC1201'],
+      'matchedCode': null,
+      'completedCredit': 0,
+      'completed': true,
+      'waived': true,
+    },
+  ],
+  'reviewReasons': met ? <String>[] : ['휴학·복학·재입학 면제는 학적 이력 확인이 필요합니다.'],
+};
+
 void main() {
+  test('reviewed progress overrides the historical incomplete flag only for complete supported evaluation', () {
+    final p = policy()..['evaluationComplete'] = false;
+    final result = progress()
+      ..['policyEvaluation'] = policyEvaluation(met: true);
+    result['evaluationComplete'] = true;
+    result['requirementsMet'] = true;
+    final model = GraduationOverview.fromJson(p, result);
+    expect(model.evaluationComplete, isTrue);
+    expect(model.requirementsMet, isTrue);
+    expect(model.policyEvaluation!.requirements.first.matchedCode, 'GEB1108');
+    result['policyEvaluation'] = policyEvaluation();
+    expect(GraduationOverview.fromJson(p, result).requirementsMet, isFalse);
+  });
+  test('unsupported or inconsistent policy evaluation is rejected', () {
+    for (final change in <void Function(Map<String, Object?>)>[
+      (p) => p['version'] = 'unknown',
+      (p) => p['met'] = true,
+      (p) =>
+          ((p['requirements']! as List<Object?>).first!
+                  as Map<String, Object?>)['matchedCode'] =
+              'GEB9999',
+    ]) {
+      final payload = policyEvaluation();
+      change(payload);
+      expect(
+        () => GraduationOverview.fromJson(
+          policy(),
+          progress()..['policyEvaluation'] = payload,
+        ),
+        throwsFormatException,
+      );
+    }
+  });
+
   test('parses core routes and preserves overall incomplete status', () {
     final result = progress()..['coreGeneral'] = coreProgress(met: true);
     result['evaluationComplete'] = false;
