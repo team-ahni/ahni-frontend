@@ -4,10 +4,10 @@ The backend-generated OpenAPI document is AHNI Mobile's only API contract. The a
 
 ## Current snapshot
 
-- Backend source: `feat/core-general-evaluation` at `c220255562e6ad50b4458a88bf40f60cc577ee62`, adding core general-education progress.
+- Backend source: `feat/graduation-policy-evaluation` at `b49830f6f2dc953976441665bdc1a51d26dd9f6a` with reviewed English, general-category and substitution evaluation.
 - OpenAPI title: `AHNI API`
 - OpenAPI version: `v1`
-- Source SHA-256: `9ffda20c97cf2d624bcab5865206be9d8810e302f302d5e3dd8d349392c5b9e9`
+- Source SHA-256: `d0afe28aaf6507d5ce9b0ba523c600f97f7f411f69f8c6d93b421b7b57614ce7`
 
 This snapshot adds `POST /api/v1/students/me/relink-requests` (`202`) for a recreated account whose registration returned `409 STUDENT_EMAIL_ALREADY_REGISTERED`.
 
@@ -50,3 +50,5 @@ Notice `bodyJson` is a nullable Tiptap document. Legacy notices use `body`. Phot
 Graduation policies add optional minFoundationCredit and evaluationComplete response fields. New writes may send a separate foundation minimum; old updates that omit it preserve the current minimum. Graduation progress adds credits.foundation and evaluationComplete. If evaluationComplete is false, requirementsMet must be false and the client must show the incomplete-evaluation notice. Deploy V35 and the matching backend before relying on imported primary policies.
 
 Graduation progress adds optional nullable `coreGeneral` with independent designated-course and GED-area routes. Either complete route satisfies core education; partial routes are never combined. The mobile app displays route counts, areas and credits. Legacy responses without this field remain supported; administrator forms are unchanged. All imported policies still have evaluationComplete=false until English and substitution/waiver rules are implemented. No database migration is needed.
+
+Graduation progress adds nullable policyEvaluation (`primary-2026-12-01`) and required-course waived/matchedCourseCode. Its reviewed policy assessment can confirm a fully satisfied student even when the requirement snapshot retains its historical evaluationComplete=false. The mobile client recognizes the supported version and uses progress.evaluationComplete for that assessment; legacy responses retain the old joint guard. Personal-history exemptions are never guessed. Mechatronics 2024 uses user-approved 40 general credits. The backend must deploy first. No database or Flyway changes.

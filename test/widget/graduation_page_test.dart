@@ -8,9 +8,59 @@ import 'package:ahni_mobile/core/presentation/whitespace_wrapped_text.dart';
 import '../support/graduation_fakes.dart';
 import '../support/onboarding_fakes.dart';
 import '../unit/graduation/graduation_test.dart'
-    show policy, progress, coreProgress;
+    show policy, progress, coreProgress, policyEvaluation;
 
 void main() {
+  testWidgets(
+    'shows English choices, category minima, substitutions and policy exclusions',
+    (tester) async {
+      final result = progress()
+        ..['policyEvaluation'] = policyEvaluation(met: true);
+      result['evaluationComplete'] = true;
+      final controller = GraduationController(
+        auth: FakeAuthGateway(currentSession: testSession),
+        api: FakeGraduationApi()
+          ..results = [GraduationOverview.fromJson(policy(), result)],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GraduationPage(
+            controller: controller,
+            onAuthenticationRequired: () {},
+            bottomNavigationBar: const SizedBox.shrink(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final header = find.byWidgetPredicate(
+        (w) => w is WhitespaceWrappedText && w.data == '영어·교양·대체 이수',
+      );
+      await tester.scrollUntilVisible(header, 120);
+      expect(header, findsOneWidget);
+      final choices = find.byWidgetPredicate(
+        (w) =>
+            w is WhitespaceWrappedText &&
+            w.data.contains('GEB1107 · GEB1108 · GEB1109'),
+      );
+      await tester.scrollUntilVisible(choices, 120);
+      expect(choices, findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('과목별 인정·필수 제외 내역').hitTestable(),
+        120,
+      );
+      await tester.tap(find.text('과목별 인정·필수 제외 내역'));
+      await tester.pumpAndSettle();
+      final waived = find.byWidgetPredicate(
+        (w) => w is WhitespaceWrappedText && w.data.contains('문서상 필수 제외'),
+      );
+      expect(waived, findsOneWidget);
+      await tester.ensureVisible(waived);
+      await tester.pumpAndSettle();
+      expect(waived, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final met in [false, true]) {
     testWidgets('shows core route status $met with restricted GED areas', (
       tester,
