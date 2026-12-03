@@ -27,12 +27,18 @@ class StudentProfile {
     required this.primaryDepartment,
     this.doubleMajorDepartment,
     this.minorDepartment,
+    this.doubleMajorAdmissionYear,
+    this.doubleMajorAdmissionTerm,
+    this.minorAdmissionYear,
+    this.minorAdmissionTerm,
     required this.admissionYear,
     required this.enrollmentStatus,
     required this.accountStatus,
   });
 
   factory StudentProfile.fromJson(Map<String, Object?> json) {
+    _validateAdmission(json, 'doubleMajor');
+    _validateAdmission(json, 'minor');
     return StudentProfile(
       studentEntityId: json['studentEntityId']! as String,
       email: json['email']! as String,
@@ -42,6 +48,10 @@ class StudentProfile {
       ),
       doubleMajorDepartment: _optionalDepartment(json['doubleMajorDepartment']),
       minorDepartment: _optionalDepartment(json['minorDepartment']),
+      doubleMajorAdmissionYear: json['doubleMajorAdmissionYear'] as int?,
+      doubleMajorAdmissionTerm: json['doubleMajorAdmissionTerm'] as String?,
+      minorAdmissionYear: json['minorAdmissionYear'] as int?,
+      minorAdmissionTerm: json['minorAdmissionTerm'] as String?,
       admissionYear: json['admissionYear']! as int,
       enrollmentStatus: json['enrollmentStatus']! as String,
       accountStatus: json['accountStatus']! as String,
@@ -57,6 +67,21 @@ class StudentProfile {
   final int admissionYear;
   final String enrollmentStatus;
   final String accountStatus;
+  final int? doubleMajorAdmissionYear;
+  final String? doubleMajorAdmissionTerm;
+  final int? minorAdmissionYear;
+  final String? minorAdmissionTerm;
+  static void _validateAdmission(Map<String, Object?> json, String prefix) {
+    final year = json['${prefix}AdmissionYear'],
+        term = json['${prefix}AdmissionTerm'];
+    if (year == null && term == null) return;
+    if (year is! int ||
+        year < (json['admissionYear']! as int) ||
+        !{'FIRST', 'SECOND'}.contains(term) ||
+        json['${prefix}Department'] == null) {
+      throw const FormatException('Invalid major admission period');
+    }
+  }
 
   static Department? _optionalDepartment(Object? value) {
     return value == null
@@ -100,17 +125,39 @@ class StudentMajorUpdate {
     required this.primaryDepartmentEntityId,
     this.doubleMajorDepartmentEntityId,
     this.minorDepartmentEntityId,
+    this.doubleMajorAdmissionYear,
+    this.doubleMajorAdmissionTerm,
+    this.minorAdmissionYear,
+    this.minorAdmissionTerm,
+    this.clearDoubleMajorAdmission = false,
+    this.clearMinorAdmission = false,
   });
 
   final String primaryDepartmentEntityId;
   final String? doubleMajorDepartmentEntityId;
   final String? minorDepartmentEntityId;
+  final int? doubleMajorAdmissionYear;
+  final String? doubleMajorAdmissionTerm;
+  final int? minorAdmissionYear;
+  final String? minorAdmissionTerm;
+  final bool clearDoubleMajorAdmission;
+  final bool clearMinorAdmission;
 
   Map<String, Object> toJson() {
     return {
       'primaryDepartmentEntityId': primaryDepartmentEntityId,
       'doubleMajorDepartmentEntityId': ?doubleMajorDepartmentEntityId,
       'minorDepartmentEntityId': ?minorDepartmentEntityId,
+      if (clearDoubleMajorAdmission) 'clearDoubleMajorAdmission': true,
+      if (clearMinorAdmission) 'clearMinorAdmission': true,
+      if (doubleMajorDepartmentEntityId != null) ...{
+        'doubleMajorAdmissionYear': ?doubleMajorAdmissionYear,
+        'doubleMajorAdmissionTerm': ?doubleMajorAdmissionTerm,
+      },
+      if (minorDepartmentEntityId != null) ...{
+        'minorAdmissionYear': ?minorAdmissionYear,
+        'minorAdmissionTerm': ?minorAdmissionTerm,
+      },
     };
   }
 }

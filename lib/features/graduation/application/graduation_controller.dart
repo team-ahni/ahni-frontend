@@ -2,6 +2,7 @@ import 'package:ahni_mobile/core/auth/auth_gateway.dart';
 import 'package:ahni_mobile/features/graduation/data/graduation_api.dart';
 import 'package:ahni_mobile/features/graduation/domain/graduation_overview.dart';
 import 'package:flutter/foundation.dart';
+import 'package:ahni_mobile/features/graduation/domain/multi_major_overview.dart';
 
 enum GraduationStatus {
   initial,
@@ -19,6 +20,7 @@ class GraduationController extends ChangeNotifier {
   GraduationStatus status = GraduationStatus.initial;
   List<GraduationOverview> overview = const [];
   String? message;
+  MultiMajorOverview? multiMajor;
   int _generation = 0;
   bool _disposed = false;
   Future<void> load() async {
@@ -26,6 +28,7 @@ class GraduationController extends ChangeNotifier {
     final session = auth.currentSession;
     if (session == null) {
       overview = const [];
+      multiMajor = null;
       message = null;
       status = GraduationStatus.unauthorized;
       notifyListeners();
@@ -34,11 +37,29 @@ class GraduationController extends ChangeNotifier {
     final generation = ++_generation;
     status = GraduationStatus.loading;
     overview = const [];
+    multiMajor = null;
     message = null;
     notifyListeners();
     try {
+      final multiApi = api;
+      if (multiApi is MultiMajorGraduationApi) {
+        final result = await (multiApi as MultiMajorGraduationApi)
+            .getMultiMajorOverview(session.accessToken);
+        if (_disposed ||
+            generation != _generation ||
+            auth.currentSession?.email != session.email) {
+          return;
+        }
+        if (result != null && result.applicable) {
+          multiMajor = result;
+          status = GraduationStatus.ready;
+          notifyListeners();
+          return;
+        }
+      }
       final result = await api.getOverview(session.accessToken);
       if (_disposed || generation != _generation) return;
+      if (auth.currentSession?.email != session.email) return;
       overview = List.unmodifiable(result);
       status = result.isEmpty
           ? GraduationStatus.missing
@@ -60,6 +81,7 @@ class GraduationController extends ChangeNotifier {
   }
 
   void reset() {
+    multiMajor = null;
     _generation++;
     overview = const [];
     message = null;
