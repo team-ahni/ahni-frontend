@@ -49,7 +49,7 @@ class OcrImportEntry {
 class GradeOcrImportController extends ChangeNotifier {
   GradeOcrImportController({
     required AuthGateway auth,
-    required CourseCatalogApi courses,
+    required CourseApi courses,
     required GradeApi grades,
     TimetableApi? timetable,
   }) : _auth = auth,
@@ -57,7 +57,7 @@ class GradeOcrImportController extends ChangeNotifier {
        _grades = grades,
        _timetable = timetable;
   final AuthGateway _auth;
-  final CourseCatalogApi _courses;
+  final CourseApi _courses;
   final GradeApi _grades;
   final TimetableApi? _timetable;
   bool get canAddToTimetable => _timetable != null;
@@ -103,12 +103,8 @@ class GradeOcrImportController extends ChangeNotifier {
           .map(_recordKey)
           .toSet();
       if (!_active(generation)) return;
-      final catalog = List<CourseCatalogItem>.unmodifiable(
-        await _courses.getCatalog(_auth.currentSession!.accessToken),
-      );
-      if (!_active(generation)) return;
-      final offeredByTerm = <(int, AcademicTerm), Set<String>>{};
-      final courseApi = _courses;
+      final offeredByTerm = <(int, AcademicTerm), List<CourseCatalogItem>>{};
+      final failuresByTerm = <(int, AcademicTerm), CourseApiFailure>{};
       for (final entry in _entries) {
         final year = entry.candidate.academicYear, term = entry.candidate.term;
         if (year == null ||
@@ -118,7 +114,28 @@ class GradeOcrImportController extends ChangeNotifier {
           entry.message = '수강연도와 학기를 확인해 주세요.';
           continue;
         }
-        entry.courses = catalog;
+        final key = (year, term);
+        if (!offeredByTerm.containsKey(key) &&
+            !failuresByTerm.containsKey(key)) {
+          try {
+            offeredByTerm[key] = List.unmodifiable(
+              await _courses.getCourses(
+                _auth.currentSession!.accessToken,
+                academicYear: year,
+                term: term,
+              ),
+            );
+          } on CourseApiFailure catch (error) {
+            failuresByTerm[key] = error;
+            if (error.kind == CourseApiFailureKind.unauthorized) rethrow;
+          }
+          if (!_active(generation)) return;
+        }
+        if (failuresByTerm[key] case final failure?) {
+          entry.message = failure.userMessage;
+          continue;
+        }
+        entry.courses = offeredByTerm[key]!;
         final matches = entry.courses
             .where(
               (c) =>
@@ -126,66 +143,36 @@ class GradeOcrImportController extends ChangeNotifier {
                   entry.candidate.courseCode.toUpperCase(),
             )
             .toList();
-        final initialCorrections = initialLetterOcrMatches(
+        final corrections = initialLetterOcrMatches(
           entry.candidate,
-          catalog,
+          entry.courses,
         );
         if (matches.length == 1 &&
-            (initialCorrections.isEmpty ||
+            (corrections.isEmpty ||
                 matchesOcrCourseName(entry.candidate, matches.single))) {
           entry.course = matches.single;
         } else {
-          final corrections = [
-            ...initialCorrections,
-            ...positionalOcrMatches(entry.candidate, catalog),
-          ];
-          var offeredCorrections = <CourseCatalogItem>[];
-          if (corrections.isNotEmpty && courseApi is CourseApi) {
-            final key = (year, term);
-            if (!offeredByTerm.containsKey(key)) {
-              try {
-                final offered = await (courseApi as CourseApi).getCourses(
-                  _auth.currentSession!.accessToken,
-                  academicYear: year,
-                  term: term,
-                );
-                offeredByTerm[key] = offered
-                    .map((course) => course.entityId)
-                    .toSet();
-              } on CourseApiFailure {
-                offeredByTerm[key] = const {};
-              }
-              if (!_active(generation)) return;
-            }
-            offeredCorrections = corrections
-                .where(
-                  (course) => offeredByTerm[key]!.contains(course.entityId),
-                )
-                .toList();
-          }
-          if (offeredCorrections.length == 1 &&
+          final alternatives = {
+            ...corrections,
+            ...positionalOcrMatches(entry.candidate, entry.courses),
+          }.toList();
+          if (alternatives.length == 1 &&
               matches.isEmpty &&
-              (initialCorrections.isEmpty ||
-                  matchesOcrCourseName(
-                    entry.candidate,
-                    offeredCorrections.single,
-                  ))) {
-            entry.course = offeredCorrections.single;
+              (corrections.isEmpty ||
+                  matchesOcrCourseName(entry.candidate, alternatives.single))) {
+            entry.course = alternatives.single;
           } else {
-            entry.suggestions = [
-              ...{
-                ...offeredCorrections,
-                ...matches,
-                ...corrections,
-                ...suggestOcrCourses(entry.candidate, catalog),
-              }.take(5),
-            ];
+            entry.suggestions = {
+              ...matches,
+              ...alternatives,
+              ...suggestOcrCourses(entry.candidate, entry.courses),
+            }.take(5).toList();
           }
         }
         if (entry.courses.isEmpty) {
-          entry.message = '등록된 과목 자료가 없어요. 잠시 후 다시 확인해 주세요.';
+          entry.message = '$year년 해당 학기의 개설 과목 자료가 없어요. 개설 자료 등록이 필요해요.';
         } else if (entry.course == null) {
-          entry.message = '학수번호를 확인하고 과목을 선택해 주세요.';
+          entry.message = '해당 학기 개설 과목에서 학수번호를 확인하고 과목을 선택해 주세요.';
         } else if (!entry.canRegister) {
           entry.message = '학점과 성적을 확인해 주세요.';
         }
