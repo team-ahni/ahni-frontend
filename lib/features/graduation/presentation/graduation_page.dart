@@ -5,6 +5,7 @@ import 'package:ahni_mobile/core/presentation/whitespace_wrapped_text.dart';
 import 'package:ahni_mobile/features/graduation/application/graduation_controller.dart';
 import 'package:ahni_mobile/features/graduation/domain/graduation_overview.dart';
 import 'package:flutter/material.dart';
+import 'package:ahni_mobile/features/graduation/domain/multi_major_overview.dart';
 
 class GraduationPage extends StatefulWidget {
   const GraduationPage({
@@ -97,6 +98,8 @@ class _GraduationPageState extends State<GraduationPage> {
                     message: controller.message,
                     onRetry: controller.load,
                   ),
+                if (controller.multiMajor case final multi?)
+                  _MultiMajorView(overview: multi),
                 if (controller.overview.length > 1) ...[
                   Wrap(
                     spacing: 8,
@@ -472,6 +475,95 @@ class _PolicyEvaluationSection extends StatelessWidget {
           ],
         ),
       ),
+    ],
+  );
+}
+
+class _MultiMajorView extends StatelessWidget {
+  const _MultiMajorView({required this.overview});
+  final MultiMajorOverview overview;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      WhitespaceWrappedText(
+        overview.requirementsMet ? '다중전공 기준 충족' : '다중전공 이수·확인 항목',
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      const SizedBox(height: 12),
+      _CreditRow(label: '총 학점 (한 번만 합산)', credit: overview.total),
+      for (final reason in overview.reviewReasons)
+        WhitespaceWrappedText(reason),
+      if (overview.overlapCodes.isNotEmpty)
+        WhitespaceWrappedText(
+          '중복 인정 확인 과목: ${overview.overlapCodes.join(' · ')}',
+        ),
+      for (final major in overview.majors)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Divider(),
+              WhitespaceWrappedText(
+                '${major.label} · ${major.departmentName}',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              WhitespaceWrappedText('${major.entryYear}년 입학 기준'),
+              if (major.admissionYear != null)
+                WhitespaceWrappedText(
+                  '다중전공 합격: ${major.admissionYear}년 ${major.admissionTerm == 'FIRST' ? '1' : '2'}학기',
+                ),
+              if (major.department case final credit?)
+                _CreditRow(label: '전공 학점', credit: credit)
+              else
+                const WhitespaceWrappedText('전공 학점 기준 확인 필요'),
+              if (major.general case final credit?)
+                _CreditRow(label: '주전공 교양 학점', credit: credit),
+              if (major.foundation case final credit?)
+                if (credit.required > 0)
+                  _CreditRow(label: '별도 전공기초', credit: credit),
+              if (major.core case final core?)
+                _CoreGeneralSection(progress: core),
+              for (final reason in major.reviewReasons)
+                WhitespaceWrappedText(reason),
+              if (major.status == 'ADMISSION_REQUIRED')
+                const WhitespaceWrappedText(
+                  '내 정보 → 전공 정보에서 합격 연도·학기를 입력해 주세요.',
+                ),
+              if (major.prerequisites.isNotEmpty)
+                Material(
+                  type: MaterialType.transparency,
+                  child: ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    title: Text('${major.label} 필수·선수과목'),
+                    children: [
+                      for (final row in major.prerequisites)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              WhitespaceWrappedText(
+                                '${row.name} · ${row.completed ? '충족' : '이수 필요'}',
+                              ),
+                              WhitespaceWrappedText(
+                                '인정 코드: ${row.acceptedCodes.join(' · ')}',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              if (row.matchedCode != null)
+                                WhitespaceWrappedText(
+                                  '이수 성적: ${row.matchedCode}',
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
     ],
   );
 }
