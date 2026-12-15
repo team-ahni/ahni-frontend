@@ -13,6 +13,77 @@ import '../support/grade_fakes.dart';
 import '../support/whitespace_wrapped_text_finder.dart';
 
 void main() {
+  testWidgets('major form accepts a separate admission semester', (
+    tester,
+  ) async {
+    final api = FakeStudentApi();
+    api.getProfileHandler = (_) async => testProfile;
+    api.getDepartmentsHandler = () async => const [
+      testDepartment,
+      Department(
+        entityId: '00000000-0000-0000-0000-000000000004',
+        name: '메카트로닉스공학과',
+      ),
+    ];
+    api.replaceMajorsHandler = (_, update) async => testProfile;
+    final controller = OnboardingController(
+      auth: FakeAuthGateway(currentSession: testSession),
+      api: api,
+    );
+    await tester.pumpWidget(
+      AhniApp(
+        environment: AppEnvironment.development,
+        controller: controller,
+        gradeController: buildTestGradeListController(),
+        graduationController: buildTestGraduationController(),
+        scholarshipController: buildTestScholarshipController(),
+        courseController: buildTestCourseCatalogController(),
+        gradeRegistrationController: buildTestGradeRegistrationController(),
+        gradeEditController: buildTestGradeEditController(),
+        gradeSimulationController: buildTestGradeSimulationController(),
+        inquiryController: buildTestInquiryController(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, '전공 수정'));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const Key('double-major-department-field'));
+    await tester.ensureVisible(field);
+    await tester.pumpAndSettle();
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('메카트로닉스공학과').last);
+    await tester.pumpAndSettle();
+    expect(findWhitespaceWrappedText('복수전공 합격 시점 (선택)'), findsOneWidget);
+    final year = find.widgetWithText(
+      DropdownButtonFormField<int>,
+      '복수전공 합격 연도',
+    );
+    await tester.ensureVisible(year);
+    await tester.pumpAndSettle();
+    await tester.tap(year);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2025년').last);
+    await tester.pumpAndSettle();
+    final term = find.widgetWithText(
+      DropdownButtonFormField<String>,
+      '복수전공 합격 학기',
+    );
+    await tester.ensureVisible(term);
+    await tester.pumpAndSettle();
+    await tester.tap(term);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1학기').last);
+    await tester.pumpAndSettle();
+    final save = find.widgetWithText(FilledButton, '전공 저장');
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(api.lastMajorUpdate!.doubleMajorAdmissionYear, 2025);
+    expect(api.lastMajorUpdate!.doubleMajorAdmissionTerm, 'FIRST');
+  });
+
   testWidgets('shows loading, actionable error, and retry success', (
     tester,
   ) async {
@@ -113,6 +184,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('선택 안 함').last);
 
+    await tester.pumpAndSettle();
     final saveButton = find.widgetWithText(FilledButton, '전공 저장');
     await tester.ensureVisible(saveButton);
     await tester.pumpAndSettle();
@@ -176,6 +248,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('금융투자학과').last);
 
+    await tester.pumpAndSettle();
     final saveButton = find.widgetWithText(FilledButton, '전공 저장');
     await tester.ensureVisible(saveButton);
     await tester.pumpAndSettle();

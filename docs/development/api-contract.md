@@ -4,10 +4,10 @@ The backend-generated OpenAPI document is AHNI Mobile's only API contract. The a
 
 ## Current snapshot
 
-- Backend source: `feat/graduation-policy-evaluation` at `b49830f6f2dc953976441665bdc1a51d26dd9f6a` with reviewed English, general-category and substitution evaluation.
+- Backend source: `feat/academic-registration-and-multi-major` working tree based on `a06c758`, adding multi-major admission metadata and scoped assessment.
 - OpenAPI title: `AHNI API`
 - OpenAPI version: `v1`
-- Source SHA-256: `d0afe28aaf6507d5ce9b0ba523c600f97f7f411f69f8c6d93b421b7b57614ce7`
+- Source SHA-256: `7bae8546fff16effef4a3f66e2a70d30da8130f6ee7c36cd42e9452e4fd94df1`
 
 This snapshot adds `POST /api/v1/students/me/relink-requests` (`202`) for a recreated account whose registration returned `409 STUDENT_EMAIL_ALREADY_REGISTERED`.
 
@@ -43,7 +43,7 @@ The script copies the exact generated JSON and immediately runs the contract tes
 
 A backend API change is ready for mobile consumption only after the backend implementation, tests, authentication and authorization requirements, stable error examples, and generated OpenAPI document are updated together.
 
-OCR 과목 조회는 `GET /api/v1/courses`의 활성 카탈로그를 한 번 받아 학수번호로 대조합니다. 과목 표시·확인을 위한 조회 기준이며 등록 가능 여부를 보장하지 않습니다. `POST /api/v1/grades` 및 연도·학기를 바꾸는 수정은 백엔드 `962d105`의 기존 정책대로 해당 학기 `lecture` 개설 여부를 검증합니다. 해당 학기의 개설 강의가 없는 과거 성적 등록은 현재 거절됩니다. 학생 소유권, 중복, 학점·등급 및 재수강 검증을 유지합니다. 수동 과목 검색도 기존 `/api/v1/lectures/courses`를 계속 사용합니다. 조회와 등록 기준 통합은 후속 작업입니다.
+OCR 과목 후보·정확 일치·오타 보정·수동 선택은 모두 `GET /api/v1/lectures/courses?academicYear=&term=`의 학기별 개설 목록을 사용합니다. 학기마다 한 번 조회하며 다른 학기나 활성 전체 카탈로그로 대체하지 않습니다. 과거 개설 자료가 비어 있으면 등록 전에 안내하고 제출을 막습니다. 서버는 저장 시 다시 개설 여부를 검증하므로 조회 후 개설 삭제도 우회할 수 없습니다.
 
 Notice `bodyJson` is a nullable Tiptap document. Legacy notices use `body`. Photos are fetched through authenticated `/api/v1/notices/{noticeId}/images/{imageId}` (student) or `/api/v1/admin/notices/{noticeId}/images/{imageId}` (administrator), never public storage URLs. The admin saves new photos with the document in one multipart request. Deploy V34 and configure the private `notice-images` bucket before using rich notice writes.
 
@@ -52,3 +52,5 @@ Graduation policies add optional minFoundationCredit and evaluationComplete resp
 Graduation progress adds optional nullable `coreGeneral` with independent designated-course and GED-area routes. Either complete route satisfies core education; partial routes are never combined. The mobile app displays route counts, areas and credits. Legacy responses without this field remain supported; administrator forms are unchanged. All imported policies still have evaluationComplete=false until English and substitution/waiver rules are implemented. No database migration is needed.
 
 Graduation progress adds nullable policyEvaluation (`primary-2026-12-01`) and required-course waived/matchedCourseCode. Its reviewed policy assessment can confirm a fully satisfied student even when the requirement snapshot retains its historical evaluationComplete=false. The mobile client recognizes the supported version and uses progress.evaluationComplete for that assessment; legacy responses retain the old joint guard. Personal-history exemptions are never guessed. Mechatronics 2024 uses user-approved 40 general credits. The backend must deploy first. No database or Flyway changes.
+
+`GET /api/v1/graduation-multi-progress` returns scoped partial results for each active major. The new app uses it for multi-major students and keeps the previous single-primary path otherwise; a 404 for the new path supports older servers. Unknown policies, missing acceptance dates, unresolved foundation allocation and actual overlapping course use remain explicit review states. Student profile/update contracts add separate optional acceptance year/regular term and explicit clear flags. V36 was applied to the local development DB and operating Supabase with user approval on 2026-12-03; operating Flyway validation passed, and existing data was preserved. Deploy the matching backend and app to enable the feature. No policy rows are seeded.

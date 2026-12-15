@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:ahni_mobile/features/graduation/domain/multi_major_overview.dart';
+
 import 'package:ahni_mobile/features/graduation/domain/graduation_overview.dart';
 import 'package:http/http.dart' as http;
 
@@ -15,7 +17,11 @@ abstract interface class GraduationApi {
   Future<List<GraduationOverview>> getOverview(String accessToken);
 }
 
-class HttpGraduationApi implements GraduationApi {
+abstract interface class MultiMajorGraduationApi {
+  Future<MultiMajorOverview?> getMultiMajorOverview(String accessToken);
+}
+
+class HttpGraduationApi implements GraduationApi, MultiMajorGraduationApi {
   HttpGraduationApi({required this.baseUri, required this.client});
   final Uri baseUri;
   final http.Client client;
@@ -57,7 +63,33 @@ class HttpGraduationApi implements GraduationApi {
     }
   }
 
-  Future<http.Response> _get(String path, String token) async {
+  @override
+  Future<MultiMajorOverview?> getMultiMajorOverview(String accessToken) async {
+    try {
+      final response = await _get(
+        '/api/v1/graduation-multi-progress',
+        accessToken,
+        allowMissing: true,
+      );
+      if (response.statusCode == 404) return null;
+      return MultiMajorOverview.fromJson(
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, Object?>,
+      );
+    } on GraduationApiFailure catch (error) {
+      if (error.kind == GraduationFailureKind.policyMissing) return null;
+      rethrow;
+    } on FormatException {
+      throw _malformed;
+    } on TypeError {
+      throw _malformed;
+    }
+  }
+
+  Future<http.Response> _get(
+    String path,
+    String token, {
+    bool allowMissing = false,
+  }) async {
     final http.Response response;
     try {
       response = await client
@@ -72,7 +104,10 @@ class HttpGraduationApi implements GraduationApi {
         '서버에 연결하지 못했어요. 네트워크를 확인하고 다시 시도해 주세요.',
       );
     }
-    if (response.statusCode == 200) return response;
+    if (response.statusCode == 200 ||
+        allowMissing && response.statusCode == 404) {
+      return response;
+    }
     if (response.statusCode == 401) {
       throw const GraduationApiFailure(
         GraduationFailureKind.unauthorized,

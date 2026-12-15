@@ -329,6 +329,8 @@ class _MajorEditingViewState extends State<_MajorEditingView> {
   late String? _primaryDepartmentId;
   late String? _doubleMajorDepartmentId;
   late String? _minorDepartmentId;
+  int? _doubleYear, _minorYear;
+  String? _doubleTerm, _minorTerm;
 
   @override
   void initState() {
@@ -337,6 +339,10 @@ class _MajorEditingViewState extends State<_MajorEditingView> {
     _primaryDepartmentId = profile.primaryDepartment.entityId;
     _doubleMajorDepartmentId = profile.doubleMajorDepartment?.entityId;
     _minorDepartmentId = profile.minorDepartment?.entityId;
+    _doubleYear = profile.doubleMajorAdmissionYear;
+    _doubleTerm = profile.doubleMajorAdmissionTerm;
+    _minorYear = profile.minorAdmissionYear;
+    _minorTerm = profile.minorAdmissionTerm;
   }
 
   List<Department> get _departments {
@@ -378,9 +384,81 @@ class _MajorEditingViewState extends State<_MajorEditingView> {
         primaryDepartmentEntityId: _primaryDepartmentId!,
         doubleMajorDepartmentEntityId: _doubleMajorDepartmentId,
         minorDepartmentEntityId: _minorDepartmentId,
+        doubleMajorAdmissionYear: _doubleYear,
+        doubleMajorAdmissionTerm: _doubleTerm,
+        minorAdmissionYear: _minorYear,
+        minorAdmissionTerm: _minorTerm,
+        clearDoubleMajorAdmission:
+            _doubleMajorDepartmentId != null &&
+            _doubleYear == null &&
+            _doubleTerm == null &&
+            widget.state.profile.doubleMajorAdmissionYear != null,
+        clearMinorAdmission:
+            _minorDepartmentId != null &&
+            _minorYear == null &&
+            _minorTerm == null &&
+            widget.state.profile.minorAdmissionYear != null,
       ),
     );
   }
+
+  Widget _admissionFields(
+    String label,
+    int? year,
+    String? term,
+    void Function(int?, String?) changed,
+  ) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      WhitespaceWrappedText(
+        '$label 합격 시점 (선택)',
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      const WhitespaceWrappedText(
+        '입학연도와 별개예요. 소융 선수과목 판정에 필요하며 모르면 비워 두어도 돼요.',
+      ),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<int>(
+        key: ValueKey(
+          '$label-year-$_doubleMajorDepartmentId-$_minorDepartmentId-$year',
+        ),
+        initialValue: year,
+        decoration: InputDecoration(labelText: '$label 합격 연도'),
+        items: [
+          const DropdownMenuItem<int>(value: null, child: Text('미입력')),
+          for (
+            var y = widget.state.profile.admissionYear;
+            y <= DateTime.now().year;
+            y++
+          )
+            DropdownMenuItem(value: y, child: Text('$y년')),
+        ],
+        onChanged: widget.state.isSubmitting
+            ? null
+            : (value) => changed(value, term),
+        validator: (value) =>
+            (value == null) != (term == null) ? '합격 연도와 학기를 함께 입력해 주세요.' : null,
+      ),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<String>(
+        key: ValueKey(
+          '$label-term-$_doubleMajorDepartmentId-$_minorDepartmentId-$term',
+        ),
+        initialValue: term,
+        decoration: InputDecoration(labelText: '$label 합격 학기'),
+        items: const [
+          DropdownMenuItem<String>(value: null, child: Text('미입력')),
+          DropdownMenuItem(value: 'FIRST', child: Text('1학기')),
+          DropdownMenuItem(value: 'SECOND', child: Text('2학기')),
+        ],
+        onChanged: widget.state.isSubmitting
+            ? null
+            : (value) => changed(year, value),
+        validator: (value) =>
+            (year == null) != (value == null) ? '합격 연도와 학기를 함께 입력해 주세요.' : null,
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -432,23 +510,53 @@ class _MajorEditingViewState extends State<_MajorEditingView> {
                     departments: _departments,
                     value: _doubleMajorDepartmentId,
                     isEnabled: !isSubmitting,
-                    onChanged: (value) =>
-                        setState(() => _doubleMajorDepartmentId = value),
+                    onChanged: (value) => setState(() {
+                      _doubleMajorDepartmentId = value;
+                      _doubleYear = null;
+                      _doubleTerm = null;
+                    }),
                     validator: (value) =>
                         _validateDepartment(value, isRequired: false),
                   ),
                   const SizedBox(height: 16),
+                  if (_doubleMajorDepartmentId != null) ...[
+                    _admissionFields(
+                      '복수전공',
+                      _doubleYear,
+                      _doubleTerm,
+                      (year, term) => setState(() {
+                        _doubleYear = year;
+                        _doubleTerm = term;
+                      }),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   _DepartmentField(
                     fieldKey: const Key('minor-department-field'),
                     label: '부전공 학과 (선택)',
                     departments: _departments,
                     value: _minorDepartmentId,
                     isEnabled: !isSubmitting,
-                    onChanged: (value) =>
-                        setState(() => _minorDepartmentId = value),
+                    onChanged: (value) => setState(() {
+                      _minorDepartmentId = value;
+                      _minorYear = null;
+                      _minorTerm = null;
+                    }),
                     validator: (value) =>
                         _validateDepartment(value, isRequired: false),
                   ),
+                  if (_minorDepartmentId != null) ...[
+                    const SizedBox(height: 16),
+                    _admissionFields(
+                      '부전공',
+                      _minorYear,
+                      _minorTerm,
+                      (year, term) => setState(() {
+                        _minorYear = year;
+                        _minorTerm = term;
+                      }),
+                    ),
+                  ],
                   const SizedBox(height: 24),
                   SizedBox(
                     width: double.infinity,

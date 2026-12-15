@@ -19,6 +19,45 @@ void main() {
   };
 
   test(
+    'major admission period is separate, optional and explicitly clearable',
+    () {
+      final profile = StudentProfile.fromJson({
+        ...profileJson,
+        'doubleMajorAdmissionYear': 2025,
+        'doubleMajorAdmissionTerm': 'FIRST',
+      });
+      expect(profile.admissionYear, 2024);
+      expect(profile.doubleMajorAdmissionYear, 2025);
+      expect(
+        () => StudentProfile.fromJson({
+          ...profileJson,
+          'doubleMajorAdmissionYear': 2025,
+        }),
+        throwsFormatException,
+      );
+      final update = StudentMajorUpdate(
+        primaryDepartmentEntityId: 'primary',
+        doubleMajorDepartmentEntityId: 'double',
+        doubleMajorAdmissionYear: 2025,
+        doubleMajorAdmissionTerm: 'FIRST',
+      );
+      expect(update.toJson()['doubleMajorAdmissionYear'], 2025);
+      expect(
+        const StudentMajorUpdate(
+          primaryDepartmentEntityId: 'primary',
+          doubleMajorDepartmentEntityId: 'double',
+          clearDoubleMajorAdmission: true,
+        ).toJson()['clearDoubleMajorAdmission'],
+        isTrue,
+      );
+      expect(
+        const StudentMajorUpdate(primaryDepartmentEntityId: 'primary').toJson(),
+        isNot(contains('doubleMajorAdmissionYear')),
+      );
+    },
+  );
+
+  test(
     'GET /students/me sends the bearer token and parses the profile',
     () async {
       final api = HttpStudentApi(

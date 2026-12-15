@@ -58,7 +58,53 @@ GradeRecord record(CourseCatalogItem course) => GradeRecord(
 );
 
 void main() {
-  test('catalog matches do not bypass server lecture validation', () async {
+  test('catalog exact match without semester offering cannot be selected or submitted', () async {
+    final courses = _Courses()..byTerm[(2024, AcademicTerm.first)] = [];
+    final api = FakeGradeApi();
+    final controller = GradeOcrImportController(
+      auth: FakeAuthGateway(currentSession: testSession),
+      courses: courses,
+      grades: api,
+    );
+    await controller.prepare([candidate('ABC1001')]);
+    expect(controller.entries.single.course, isNull);
+    expect(controller.entries.single.canRegister, isFalse);
+    controller.edit(0, course: first, credit: 3, grade: GradeCode.aPlus);
+    controller.selectReady();
+    await controller.submitSelected();
+    expect(api.registerCalls, 0);
+    expect(courses.catalogCalls, 0);
+    expect(controller.entries.single.message, contains('개설'));
+  });
+  test('OCR fetches offerings once per semester and never borrows another semester', () async {
+    final courses = _Courses()
+      ..byTerm[(2024, AcademicTerm.first)] = [first]
+      ..byTerm[(2023, AcademicTerm.second)] = [second];
+    final controller = GradeOcrImportController(
+      auth: FakeAuthGateway(currentSession: testSession),
+      courses: courses,
+      grades: FakeGradeApi(),
+    );
+    await controller.prepare([
+      candidate('ABC1001'),
+      candidate('DEF1002'),
+      const OcrGradeCandidate(
+        page: 1,
+        source: '예시',
+        courseCode: 'ABC1001',
+        academicYear: 2023,
+        term: AcademicTerm.second,
+        credit: 3,
+        gradeCode: GradeCode.aPlus,
+      ),
+    ]);
+    expect(courses.calls, 2);
+    expect(controller.entries.first.canRegister, isTrue);
+    expect(controller.entries[1].canRegister, isFalse);
+    expect(controller.entries[2].canRegister, isFalse);
+  });
+
+  test('server rechecks an offering changed after OCR preview', () async {
     final api = FakeGradeApi()
       ..registerHandler = (_, _) async {
         throw const GradeApiFailure(
@@ -81,37 +127,35 @@ void main() {
     expect(controller.entries.single.message, '선택한 연도와 학기에 개설되지 않은 과목입니다.');
   });
 
-  test(
-    'one catalog lookup resolves the same course across historical semesters',
-    () async {
-      final api = FakeGradeApi();
-      final courses = _Courses();
-      final controller = GradeOcrImportController(
-        auth: FakeAuthGateway(currentSession: testSession),
-        courses: courses,
-        grades: api,
-      );
-      await controller.prepare([
-        candidate('ABC1001'),
-        const OcrGradeCandidate(
-          page: 1,
-          source: '예시',
-          courseCode: 'ABC1001',
-          academicYear: 2023,
-          term: AcademicTerm.second,
-          credit: 3,
-          gradeCode: GradeCode.bZero,
-        ),
-      ]);
-      expect(courses.calls, 1);
-      expect(controller.entries.every((entry) => entry.canRegister), isTrue);
-      controller.selectReady();
-      await controller.submitSelected();
-      expect(api.registerCalls, 2);
-      expect(api.lastRegistration!.academicYear, 2023);
-      expect(api.lastRegistration!.term, AcademicTerm.second);
-    },
-  );
+  test('each distinct semester uses its own offerings and repeated rows share the lookup', () async {
+    final api = FakeGradeApi();
+    final courses = _Courses();
+    final controller = GradeOcrImportController(
+      auth: FakeAuthGateway(currentSession: testSession),
+      courses: courses,
+      grades: api,
+    );
+    await controller.prepare([
+      candidate('ABC1001'),
+      const OcrGradeCandidate(
+        page: 1,
+        source: '예시',
+        courseCode: 'ABC1001',
+        academicYear: 2023,
+        term: AcademicTerm.second,
+        credit: 3,
+        gradeCode: GradeCode.bZero,
+      ),
+    ]);
+    expect(courses.calls, 2);
+    expect(courses.catalogCalls, 0);
+    expect(controller.entries.every((entry) => entry.canRegister), isTrue);
+    controller.selectReady();
+    await controller.submitSelected();
+    expect(api.registerCalls, 2);
+    expect(api.lastRegistration!.academicYear, 2023);
+    expect(api.lastRegistration!.term, AcademicTerm.second);
+  });
 
   test('only explicitly selected complete rows are submitted', () async {
     final api = FakeGradeApi();
@@ -303,13 +347,27 @@ void main() {
   );
 }
 
-class _Courses implements CourseCatalogApi {
+class _Courses implements CourseApi, CourseCatalogApi {
+  int catalogCalls = 0;
+  final Map<(int, AcademicTerm), List<CourseCatalogItem>> byTerm = {};
+  @override
+  Future<List<CourseCatalogItem>> getCourses(
+    String accessToken, {
+    required int academicYear,
+    required AcademicTerm term,
+  }) async {
+    calls++;
+    return handler == null
+        ? byTerm[(academicYear, term)] ?? results
+        : await handler!();
+  }
+
   int calls = 0;
   List<CourseCatalogItem> results = [first, second];
   Future<List<CourseCatalogItem>> Function()? handler;
   @override
   Future<List<CourseCatalogItem>> getCatalog(String accessToken) async {
-    calls++;
+    catalogCalls++;
     return handler == null ? results : await handler!();
   }
 }

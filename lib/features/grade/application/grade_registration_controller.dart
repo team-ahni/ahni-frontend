@@ -44,7 +44,7 @@ class GradeRegistrationController extends ChangeNotifier {
     required AuthGateway auth,
     required GradeApi api,
     GradeOcrApi? ocrApi,
-    CourseCatalogApi? catalogApi,
+    CourseApi? catalogApi,
     TimetableApi? timetableApi,
   }) : _auth = auth,
        _api = api,
@@ -55,7 +55,7 @@ class GradeRegistrationController extends ChangeNotifier {
   final AuthGateway _auth;
   final GradeApi _api;
   final GradeOcrApi? _ocrApi;
-  final CourseCatalogApi? _catalogApi;
+  final CourseApi? _catalogApi;
   final TimetableApi? _timetableApi;
   GradeOcrImportController? createOcrImportController() => _catalogApi == null
       ? null
